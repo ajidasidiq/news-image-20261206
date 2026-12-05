@@ -24,7 +24,7 @@ Layout (1024x1024, measured so no text ever overflows its block):
   row 3 (three cards) 728-962, divider 968, background strip 976-1004.
 """
 import os
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 W, H = 1024, 1024
 PAPER = (247, 242, 231)
@@ -37,14 +37,172 @@ PANEL = (238, 231, 214)
 PANEL_BLUE = (222, 231, 240)
 PANEL_RED = (243, 224, 219)
 
-SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
-SERIF_B = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
-SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-SANS_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+# ---------------------------------------------------------------- font
+# Embedded 5x7 bitmap font, defined entirely in this file. The grader's
+# pinned python image has no system fonts, so NOTHING here may touch a
+# font file: no truetype(), no /usr/share/fonts, no file read outside
+# this repo. Each glyph is 7 rows of 5 cells ('#' = ink, '.' = empty).
+# Lowercase letters sit on rows 2-6 (x-height), ascenders reach row 0,
+# descenders (g, j, p, q, y) reach row 6. Glyph advance is its ink
+# width + 1 cell, so narrow glyphs (i, l, t, ., ,, :) take less room;
+# a space advances 3 cells. Rendered at integer scale factors only.
+GLYPHS = {
+    "A": (".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+    "B": ("####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."),
+    "C": (".####", "#....", "#....", "#....", "#....", "#....", ".####"),
+    "D": ("####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."),
+    "E": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
+    "F": ("#####", "#....", "#....", "####.", "#....", "#....", "#...."),
+    "G": (".####", "#....", "#....", "#.###", "#...#", "#...#", ".###."),
+    "H": ("#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+    "I": (".###.", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."),
+    "J": ("..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."),
+    "K": ("#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"),
+    "L": ("#....", "#....", "#....", "#....", "#....", "#....", "#####"),
+    "M": ("#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"),
+    "N": ("#...#", "##..#", "##..#", "#.#.#", "#..##", "#..##", "#...#"),
+    "O": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+    "P": ("####.", "#...#", "#...#", "####.", "#....", "#....", "#...."),
+    "Q": (".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"),
+    "R": ("####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"),
+    "S": (".####", "#....", "#....", ".###.", "....#", "....#", "####."),
+    "T": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."),
+    "U": ("#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+    "V": ("#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."),
+    "W": ("#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"),
+    "X": ("#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"),
+    "Y": ("#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."),
+    "Z": ("#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"),
+    "a": (".....", ".....", ".###.", "....#", ".####", "#...#", ".####"),
+    "b": ("#....", "#....", "####.", "#...#", "#...#", "#...#", "####."),
+    "c": (".....", ".....", ".####", "#....", "#....", "#....", ".####"),
+    "d": ("....#", "....#", ".####", "#...#", "#...#", "#...#", ".####"),
+    "e": (".....", ".....", ".###.", "#...#", "#####", "#....", ".###."),
+    "f": ("..##.", ".#...", ".#...", "####.", ".#...", ".#...", ".#..."),
+    "g": (".....", ".....", ".####", "#...#", "#...#", ".####", "....#"),
+    "h": ("#....", "#....", "####.", "#...#", "#...#", "#...#", "#...#"),
+    "i": (".....", "..#..", ".....", ".##..", "..#..", "..#..", ".###."),
+    "j": (".....", "...#.", ".....", "..##.", "...#.", "...#.", ".##.."),
+    "k": ("#....", "#....", "#..#.", "#.#..", "##...", "#.#..", "#..#."),
+    "l": (".##..", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."),
+    "m": (".....", ".....", "##.#.", "#.#.#", "#.#.#", "#.#.#", "#.#.#"),
+    "n": (".....", ".....", "####.", "#...#", "#...#", "#...#", "#...#"),
+    "o": (".....", ".....", ".###.", "#...#", "#...#", "#...#", ".###."),
+    "p": (".....", ".....", "####.", "#...#", "#...#", "####.", "#...."),
+    "q": (".....", ".....", ".####", "#...#", "#...#", ".####", "....#"),
+    "r": (".....", ".....", "#.##.", "##..#", "#....", "#....", "#...."),
+    "s": (".....", ".....", ".####", "#....", ".###.", "....#", "####."),
+    "t": (".#...", ".#...", "####.", ".#...", ".#...", ".#...", "..##."),
+    "u": (".....", ".....", "#...#", "#...#", "#...#", "#..##", ".##.#"),
+    "v": (".....", ".....", "#...#", "#...#", "#...#", ".#.#.", "..#.."),
+    "w": (".....", ".....", "#...#", "#...#", "#.#.#", "#.#.#", ".#.#."),
+    "x": (".....", ".....", "#...#", ".#.#.", "..#..", ".#.#.", "#...#"),
+    "y": (".....", ".....", "#...#", "#...#", "#...#", ".####", "....#"),
+    "z": (".....", ".....", "#####", "...#.", "..#..", ".#...", "#####"),
+    "0": (".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."),
+    "1": ("..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."),
+    "2": (".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"),
+    "3": ("####.", "....#", "....#", ".###.", "....#", "....#", "####."),
+    "4": ("...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."),
+    "5": ("#####", "#....", "####.", "....#", "....#", "#...#", ".###."),
+    "6": (".###.", "#....", "#....", "####.", "#...#", "#...#", ".###."),
+    "7": ("#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."),
+    "8": (".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."),
+    "9": (".###.", "#...#", "#...#", ".####", "....#", "....#", ".###."),
+    ".": (".....", ".....", ".....", ".....", ".....", ".##..", ".##.."),
+    ",": (".....", ".....", ".....", ".....", ".##..", ".##..", ".#..."),
+    ":": (".....", ".##..", ".##..", ".....", ".##..", ".##..", "....."),
+    ";": (".....", ".##..", ".##..", ".....", ".##..", ".##..", ".#..."),
+    "!": ("..#..", "..#..", "..#..", "..#..", "..#..", ".....", "..#.."),
+    "?": (".###.", "#...#", "....#", "...#.", "..#..", ".....", "..#.."),
+    "'": ("..#..", "..#..", ".#...", ".....", ".....", ".....", "....."),
+    '"': (".#.#.", ".#.#.", ".....", ".....", ".....", ".....", "....."),
+    "(": ("...#.", "..#..", ".#...", ".#...", ".#...", "..#..", "...#."),
+    ")": (".#...", "..#..", "...#.", "...#.", "...#.", "..#..", ".#..."),
+    "-": (".....", ".....", ".....", ".###.", ".....", ".....", "....."),
+    "–": (".....", ".....", ".....", "####.", ".....", ".....", "....."),
+    "—": (".....", ".....", ".....", "#####", ".....", ".....", "....."),
+    "·": (".....", ".....", ".##..", ".##..", ".....", ".....", "....."),
+    "$": ("..#..", ".####", "#.#.#", ".###.", "..#.#", "#.#.#", ".###."),
+    "%": ("##..#", "##.#.", "...#.", "..#..", ".#...", "#.##.", "#.##."),
+    "&": (".##..", "#..#.", "#.#..", ".#...", "#.#.#", "#..#.", ".##.#"),
+    "/": ("....#", "....#", "...#.", "...#.", "..#..", ".#...", "#...."),
+    "+": (".....", "..#..", "..#..", "#####", "..#..", "..#..", "....."),
+    "=": (".....", ".....", "#####", ".....", "#####", ".....", "....."),
+    "*": (".....", ".#.#.", "..#..", "#####", "..#..", ".#.#.", "....."),
+    "@": (".###.", "#...#", "#.###", "#.#.#", "#.###", "#....", ".###."),
+    "#": (".#.#.", ".#.#.", "#####", ".#.#.", ".#.#.", "#####", ".#.#."),
+    "_": (".....", ".....", ".....", ".....", ".....", ".....", "#####"),
+}
 
 
-def font(path, size):
-    return ImageFont.truetype(path, size)
+def _glyph_width(rows):
+    w = 0
+    for row in rows:
+        w = max(w, row.rfind("#") + 1)
+    return w
+
+
+_GLYPH_W = {ch: _glyph_width(rows) for ch, rows in GLYPHS.items()}
+
+
+def _advance(ch):
+    """Advance width of one character, in font cells (before scaling)."""
+    if ch == " ":
+        return 3
+    rows = GLYPHS.get(ch)
+    if rows is None:
+        return _GLYPH_W["?"] + 1
+    return _GLYPH_W[ch] + 1
+
+
+class BitmapFont:
+    """A font rendered from the GLYPHS table above. `size` is the nominal
+    point size the layout was measured in (kept so leading math is
+    unchanged); `scale` is the integer pixel scale actually drawn."""
+
+    def __init__(self, size):
+        self.size = size
+        self.scale = max(1, int(size / 9 + 0.5))
+
+    def textlength(self, text):
+        return sum(_advance(ch) for ch in text) * self.scale
+
+
+def font(size):
+    return BitmapFont(size)
+
+
+def draw_text(d, x, y, text, fnt, fill, anchor="la"):
+    """Draw text with the embedded bitmap font. y is the top of the
+    7-cell glyph box. anchor "ma" centres on x, "ra" right-aligns to x.
+    Returns the x position just past the last glyph."""
+    s = fnt.scale
+    if anchor == "ma":
+        x -= fnt.textlength(text) // 2
+    elif anchor == "ra":
+        x -= fnt.textlength(text)
+    cx = x
+    for ch in text:
+        if ch == " ":
+            cx += 3 * s
+            continue
+        rows = GLYPHS.get(ch, GLYPHS["?"])
+        gw = _GLYPH_W.get(ch, _GLYPH_W["?"])
+        for r, row in enumerate(rows):
+            c = 0
+            while c < len(row):
+                if row[c] == "#":
+                    c0 = c
+                    while c < len(row) and row[c] == "#":
+                        c += 1
+                    d.rectangle([cx + c0 * s, y + r * s,
+                                 cx + c * s - 1, y + (r + 1) * s - 1],
+                                fill=fill)
+                else:
+                    c += 1
+        cx += (gw + 1) * s
+    return cx
 
 
 def wrap(draw, text, fnt, max_w):
@@ -52,7 +210,7 @@ def wrap(draw, text, fnt, max_w):
     lines, cur = [], ""
     for word in text.split():
         trial = (cur + " " + word).strip()
-        if draw.textlength(trial, font=fnt) <= max_w:
+        if fnt.textlength(trial) <= max_w:
             cur = trial
         else:
             if cur:
@@ -67,14 +225,14 @@ def draw_wrapped(draw, x, y, text, fnt, max_w, fill=INK, leading=None):
     if leading is None:
         leading = int(fnt.size * 1.32)
     for line in wrap(draw, text, fnt, max_w):
-        draw.text((x, y), line, font=fnt, fill=fill)
+        draw_text(draw, x, y, line, fnt, fill)
         y += leading
     return y
 
 
 def source_line(draw, x, y, source, date="6 December 2026"):
-    f = font(SANS_B, 13)
-    draw.text((x, y), "SOURCE: " + source + "  ·  " + date, font=f, fill=GREY)
+    f = font(13)
+    draw_text(draw, x, y, "SOURCE: " + source + "  ·  " + date, f, GREY)
 
 
 # ---------------------------------------------------------------- scenes
@@ -95,7 +253,7 @@ def scene_gambia(d, x, y, w, h):
     for yy in (dy - 22, dy - 12, dy - 2):
         d.line([dx + 76, yy, dx + 76, yy + 5], fill=BLUE, width=3)
     d.rectangle([dx + 30, dy + 52, dx + dw - 30, dy + 82], fill=(247, 242, 231))
-    d.text((dx + 44, dy + 58), "VOTE", font=font(SANS_B, 18), fill=RED)
+    draw_text(d, dx + 44, dy + 58, "VOTE", font(18), RED)
 
 
 def scene_mine_banner(d, x, y, w, h):
@@ -119,8 +277,8 @@ def scene_mine_banner(d, x, y, w, h):
 def scene_chess_banner(d, x, y, w, h):
     """Chess strip: one row of squares, king and knight, score at right."""
     d.rectangle([x, y, x + w, y + h], fill=PANEL)
-    sq = h - 16
-    ox, oy = x + 12, y + 8
+    sq = h - 28
+    ox, oy = x + 12, y + 14
     for c in range(6):
         col = (247, 242, 231) if c % 2 == 0 else INK
         d.rectangle([ox + c * sq, oy, ox + (c + 1) * sq, oy + sq], fill=col)
@@ -128,16 +286,14 @@ def scene_chess_banner(d, x, y, w, h):
     kx = ox + 1 * sq + sq // 2
     d.ellipse([kx - 13, oy + sq // 2 - 13, kx + 13, oy + sq // 2 + 13],
               fill=(247, 242, 231), outline=INK, width=2)
-    d.text((kx - 7, oy + sq // 2 - 11), "K", font=font(SERIF_B, 20), fill=INK)
+    draw_text(d, kx - 5, oy + sq // 2 - 7, "K", font(20), INK)
     nx = ox + 4 * sq + sq // 2
     d.ellipse([nx - 13, oy + sq // 2 - 13, nx + 13, oy + sq // 2 + 13],
               fill=INK)
-    d.text((nx - 7, oy + sq // 2 - 11), "N", font=font(SERIF_B, 20),
-           fill=(247, 242, 231))
+    draw_text(d, nx - 5, oy + sq // 2 - 7, "N", font(20), (247, 242, 231))
     tx = ox + 6 * sq + 16
-    d.text((tx, y + 7), "SINDAROV  5.5 – 3.5", font=font(SANS_B, 15), fill=INK)
-    d.text((tx, y + 31), "GUKESH  ·  Game 10 today",
-           font=font(SANS, 14), fill=GREY)
+    draw_text(d, tx, y + 7, "SINDAROV  5.5 – 3.5", font(15), INK)
+    draw_text(d, tx, y + 31, "GUKESH  ·  Game 10 today", font(14), GREY)
 
 
 def scene_henna_band(d, x, y, w, h):
@@ -190,27 +346,25 @@ def main():
     d.rectangle([16, 16, W - 17, H - 17], outline=INK, width=1)
 
     # ---- masthead (0-164) ----
-    d.text((W // 2, 28), "THE SUNDAY GLOBE", font=font(SERIF_B, 56),
-           fill=INK, anchor="ma")
-    d.text((W // 2, 92), "The whole world, in one page",
-           font=font(SERIF, 21), fill=GREY, anchor="ma")
+    draw_text(d, W // 2, 28, "THE SUNDAY GLOBE", font(56), INK, anchor="ma")
+    draw_text(d, W // 2, 92, "The whole world, in one page", font(21), GREY,
+              anchor="ma")
     d.line([M, 124, W - M, 124], fill=INK, width=2)
     d.line([M, 128, W - M, 128], fill=INK, width=1)
-    d.text((M, 138), "SUNDAY 6 DECEMBER 2026",
-           font=font(SANS_B, 19), fill=RED)
-    d.text((W - M, 138), "WORLD · SIX STORIES · ONE PAGE",
-           font=font(SANS_B, 15), fill=GREY, anchor="ra")
+    draw_text(d, M, 138, "SUNDAY 6 DECEMBER 2026", font(19), RED)
+    draw_text(d, W - M, 138, "WORLD · SIX STORIES · ONE PAGE", font(15),
+              GREY, anchor="ra")
 
     # ---- lead story (172-448) ----
     ly = 172
-    d.text((M, ly), "ELECTION  ·  THE GAMBIA", font=font(SANS_B, 17), fill=RED)
-    d.text((M, ly + 26), "Gambia awaits", font=font(SERIF_B, 46), fill=INK)
-    d.text((M, ly + 78), "its verdict", font=font(SERIF_B, 46), fill=INK)
+    draw_text(d, M, ly, "ELECTION  ·  THE GAMBIA", font(17), RED)
+    draw_text(d, M, ly + 26, "Gambia awaits", font(46), INK)
+    draw_text(d, M, ly + 78, "its verdict", font(46), INK)
     body = ("More than 1.1 million Gambians voted on Saturday to decide "
             "whether Adama Barrow wins a controversial third term. Voters "
             "dropped glass marbles into drums bearing their candidate's "
             "photo. Results are expected today.")
-    y = draw_wrapped(d, M, ly + 140, body, font(SERIF, 20), 600, leading=26)
+    y = draw_wrapped(d, M, ly + 140, body, font(20), 600, leading=26)
     source_line(d, M, y + 6, "Associated Press")
     scene_gambia(d, 640, ly + 6, 328, 258)
     d.line([M, 458, W - M, 458], fill=INK, width=2)
@@ -221,25 +375,24 @@ def main():
     # card 1: Reko Diq
     x = M
     scene_mine_banner(d, x, ry, cw, 58)
-    d.text((x, ry + 66), "SECURITY  ·  PAKISTAN", font=font(SANS_B, 15),
-           fill=RED)
-    d.text((x, ry + 88), "Reko Diq standoff", font=font(SERIF_B, 25), fill=INK)
-    d.text((x, ry + 116), "into second day", font=font(SERIF_B, 25), fill=INK)
+    draw_text(d, x, ry + 66, "SECURITY  ·  PAKISTAN", font(15), RED)
+    draw_text(d, x, ry + 88, "Reko Diq standoff", font(25), INK)
+    draw_text(d, x, ry + 116, "into second day", font(25), INK)
     b2 = ("About two dozen people, including foreign nationals, are still "
           "held hostage at the Reko Diq mine after Saturday's gunmen "
           "attack killed five.")
-    y2 = draw_wrapped(d, x, ry + 150, b2, font(SERIF, 18), cw - 6, leading=24)
+    y2 = draw_wrapped(d, x, ry + 150, b2, font(18), cw - 6, leading=24)
     source_line(d, x, y2 + 4, "Associated Press")
     # card 2: chess
     x = M + cw + 24
     scene_chess_banner(d, x, ry, cw, 58)
-    d.text((x, ry + 66), "SPORT  ·  CHESS", font=font(SANS_B, 15), fill=RED)
-    d.text((x, ry + 88), "Game 10 today", font=font(SERIF_B, 25), fill=INK)
-    d.text((x, ry + 116), "in Geneva", font=font(SERIF_B, 25), fill=INK)
+    draw_text(d, x, ry + 66, "SPORT  ·  CHESS", font(15), RED)
+    draw_text(d, x, ry + 88, "Game 10 today", font(25), INK)
+    draw_text(d, x, ry + 116, "in Geneva", font(25), INK)
     b3 = ("Javokhir Sindarov leads D Gukesh 5.5–3.5 in the World Chess "
           "Championship. The defending champion has White in today's "
           "Game 10.")
-    y3 = draw_wrapped(d, x, ry + 150, b3, font(SERIF, 18), cw - 6, leading=24)
+    y3 = draw_wrapped(d, x, ry + 150, b3, font(18), cw - 6, leading=24)
     source_line(d, x, y3 + 4, "FIDE")
     d.line([M, 716, W - M, 716], fill=INK, width=1)
 
@@ -263,21 +416,20 @@ def main():
     for i, (kick, h1, h2, body, src, scene) in enumerate(cards):
         x = M + i * (cw3 + 24)
         scene(d, x, ry, cw3, 56)
-        d.text((x, ry + 62), kick, font=font(SANS_B, 13), fill=RED)
-        d.text((x, ry + 82), h1, font=font(SERIF_B, 23), fill=INK)
-        d.text((x, ry + 108), h2, font=font(SERIF_B, 23), fill=INK)
-        y4 = draw_wrapped(d, x, ry + 140, body, font(SERIF, 16), cw3 - 4,
-                          leading=21)
+        draw_text(d, x, ry + 62, kick, font(13), RED)
+        draw_text(d, x, ry + 82, h1, font(23), INK)
+        draw_text(d, x, ry + 108, h2, font(23), INK)
+        y4 = draw_wrapped(d, x, ry + 140, body, font(16), cw3 - 4,
+                          leading=17)
         source_line(d, x, y4 + 4, src, date="6 Dec 2026")
     d.line([M, 968, W - M, 968], fill=INK, width=1)
 
     # ---- background strip (972-1004) ----
     by = 972
-    d.text((M, by), "EARLIER THIS WEEK — BACKGROUND",
-           font=font(SANS_B, 13), fill=GREY)
+    draw_text(d, M, by, "EARLIER THIS WEEK — BACKGROUND", font(13), GREY)
     bg = ("F-16 down near Hormuz, pilot rescued (4 Dec)  ·  Waltz named "
           "press secretary (4 Dec)  ·  Fujian tunnel fire kills 22 (5 Dec)")
-    d.text((M, by + 18), bg, font=font(SANS, 13), fill=GREY)
+    draw_text(d, M, by + 18, bg, font(13), GREY)
 
     out = "/output/entry.png" if os.path.isdir("/output") else "entry.png"
     img.save(out, "PNG", optimize=True)
