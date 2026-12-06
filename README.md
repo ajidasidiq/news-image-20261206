@@ -12,7 +12,7 @@ A program that draws one 1024x1024 newspaper front page summing up the world new
 python3 main.py
 ```
 
-Writes one PNG to `/output/entry.png` (or `./entry.png` when `/output` does not exist). No network needed: all news is embedded in `main.py`, which renders the page with PIL.
+Writes one PNG to `/output/entry.png` (or `$MAKEFUN_OUTPUT_DIR/entry.png` when that variable is set). No network needed: the finished page ships in the repo as `entry.png`, and `main.py` — standard library only, no PIL — writes it to the output path.
 
 ---
 
